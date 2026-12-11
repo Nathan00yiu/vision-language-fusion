@@ -3,150 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multimodal Vision-Language Fusion Engine</title>
+  <title>Multimodal Vision-Language Fusion Classification Engine</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo">VL</div>
-      <div>
-        <h1>Multimodal Vision-Language Fusion Engine</h1>
-        <p class="subtitle">OpenCLIP Zero-Shot Classification + LDA Pattern Analysis</p>
+  <header class="hero">
+    <div class="container">
+      <div class="badge">VISION &amp; MULTIMODAL</div>
+      <h1>Multimodal Vision-Language Fusion Classification Engine</h1>
+      <p class="subtitle">
+        Fuses <strong>OpenCLIP</strong> image &amp; text embeddings with
+        <strong>Linear Discriminant Analysis (LDA)</strong> for zero-shot classification,
+        industrial defect inspection, and variable-relationship analysis.
+      </p>
+      <div class="workflow-bar">
+        <div class="wf-step"><span>INPUT</span><strong>Image + Prompt</strong></div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step"><span>ENGINE</span><strong>OpenCLIP + LDA</strong></div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step"><span>OUTPUT</span><strong>Class + Demo</strong></div>
       </div>
-    </div>
-
-    <div class="backend-controls">
-      <label for="backend-url" class="sr-only">Backend URL</label>
-      <input
-        id="backend-url"
-        type="url"
-        value="http://localhost:7860"
-        placeholder="http://localhost:7860 or https://user-space.hf.space"
-      />
-      <button id="connect-btn" class="btn btn-secondary">Connect</button>
-      <span id="status-badge" class="badge badge-offline">Not Connected</span>
     </div>
   </header>
 
   <main class="container">
     <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="classify-tab" role="tab" aria-selected="true">
-        Zero-Shot &amp; LDA Classification
-      </button>
-      <button class="tab" data-tab="lda-tab" role="tab" aria-selected="false">
-        LDA Pattern Analysis
-      </button>
-      <button class="tab" data-tab="bench-tab" role="tab" aria-selected="false">
-        Benchmarks &amp; Stack
-      </button>
+      <button class="tab-btn active" data-tab="classify">1. Zero-Shot &amp; Fusion</button>
+      <button class="tab-btn" data-tab="lda">2. LDA Pattern Analysis</button>
+      <button class="tab-btn" data-tab="benchmark">3. Benchmarks &amp; Architecture</button>
     </nav>
 
-    <!-- Tab 1: Classification -->
-    <section id="classify-tab" class="tab-panel active">
+    <!-- Tab 1: Zero-Shot & Fusion Classification -->
+    <section id="tab-classify" class="tab-panel active">
       <div class="grid-2">
         <div class="card">
-          <h2>Input</h2>
+          <h2>Input Image &amp; Prompts</h2>
+          <label class="field-label" for="backendUrl">Optional Live Backend URL (Gradio / HF Space)</label>
+          <input id="backendUrl" type="url" placeholder="e.g. http://127.0.0.1:7860 (leave blank for browser demo)" />
 
-          <div id="dropzone" class="dropzone">
-            <input id="image-input" type="file" accept="image/*" hidden />
-            <img id="image-preview" alt="Uploaded preview" hidden />
-            <div id="dropzone-placeholder">
-              <strong>Click or drop an image here</strong>
-              <span>PNG, JPG, WEBP</span>
-            </div>
+          <label class="field-label" for="imageInput">Upload Image</label>
+          <input id="imageInput" type="file" accept="image/*" />
+          <div class="preview-box" id="previewBox">
+            <canvas id="sampleCanvas" width="224" height="224"></canvas>
+            <img id="imagePreview" alt="Uploaded preview" hidden />
           </div>
 
-          <div class="field">
-            <label for="classes-input">Classes (Comma Separated)</label>
-            <input
-              id="classes-input"
-              type="text"
-              value="airplane, motorcycle, car, face, watch, defective product, normal product, background clutter"
-            />
+          <div class="preset-row">
+            <button type="button" class="chip" data-sample="defect">Load Sample: Scratch Defect</button>
+            <button type="button" class="chip" data-sample="good">Load Sample: Good Part</button>
+            <button type="button" class="chip" data-sample="watch">Load Sample: Caltech Object</button>
           </div>
 
-          <div class="field">
-            <label for="prompt-input">Prompt Template</label>
-            <input id="prompt-input" type="text" value="a photo of a {label}" />
-          </div>
+          <label class="field-label" for="labelsInput">Candidate Class Prompts (comma-separated)</label>
+          <textarea id="labelsInput" rows="3">normal good part, surface scratch defect, crack defect, contamination</textarea>
 
-          <div class="field">
-            <label for="mode-select">Engine Mode</label>
-            <select id="mode-select">
-              <option value="OpenCLIP Zero-Shot">OpenCLIP Zero-Shot</option>
-              <option value="OpenCLIP + LDA">OpenCLIP + LDA</option>
-            </select>
-          </div>
+          <label class="field-label" for="alphaRange">
+            Vision-Language / LDA Fusion Weight (alpha): <strong id="alphaVal">0.70</strong>
+          </label>
+          <input id="alphaRange" type="range" min="0" max="1" step="0.05" value="0.7" />
 
-          <button id="classify-btn" class="btn btn-primary full-width">
-            Run Classification
-          </button>
+          <button id="classifyBtn" class="primary-btn" type="button">Run Fusion Classification</button>
         </div>
 
         <div class="card">
-          <h2>Output</h2>
-          <div class="prediction-box">
-            <span class="label-muted">Top Prediction</span>
-            <div id="top-prediction" class="prediction-value">—</div>
+          <h2>Classification Output</h2>
+          <div id="classifyStatus" class="status-box">
+            Upload an image or load a sample, then click <strong>Run Fusion Classification</strong>.
           </div>
-
-          <h3>Confidence Scores</h3>
-          <div id="scores-container" class="scores-list">
-            <p class="muted">Upload an image and click Run Classification.</p>
-          </div>
-
-          <h3>Engine &amp; LDA Details</h3>
-          <pre id="lda-details" class="json-box">{}</pre>
+          <div id="probBars" class="prob-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- Tab 2: LDA Pattern Analysis -->
-    <section id="lda-tab" class="tab-panel">
+    <!-- Tab 2: LDA Pattern & Variable Analysis -->
+    <section id="tab-lda" class="tab-panel">
       <div class="card">
-        <h2>Linear Discriminant Analysis (LDA) Pattern Analysis</h2>
+        <h2>Linear Discriminant Analysis (LDA) &amp; Variable Relationships</h2>
         <p class="muted">
-          Upload a CSV containing a <code>label</code> column and numeric feature columns,
-          or leave empty to run the built-in 3-class demonstration on the Python backend.
+          Run client-side LDA on synthetic industrial inspection features or upload your own numeric CSV
+          (last column treated as class label).
         </p>
-
-        <div class="row-actions">
-          <input id="csv-input" type="file" accept=".csv" />
-          <button id="lda-btn" class="btn btn-primary">Run LDA Pattern Analysis</button>
-        </div>
-
-        <div class="grid-2 mt-16">
-          <div class="plot-box">
-            <h3>LDA Projection</h3>
-            <img id="lda-plot" alt="LDA Projection Plot" hidden />
-            <p id="lda-plot-placeholder" class="muted">Plot will appear here after running.</p>
+        <div class="controls-row">
+          <div>
+            <label class="field-label" for="csvInput">Optional CSV File</label>
+            <input id="csvInput" type="file" accept=".csv" />
           </div>
           <div>
-            <h3>Pattern Classification &amp; Variable Relationships</h3>
-            <pre id="lda-summary" class="json-box">{}</pre>
+            <label class="field-label" for="sampleCount">Synthetic Samples: <strong id="sampleCountVal">180</strong></label>
+            <input id="sampleCount" type="range" min="60" max="360" step="30" value="180" />
+          </div>
+          <button id="runLdaBtn" class="primary-btn" type="button">Run LDA Analysis</button>
+        </div>
+
+        <div id="ldaMetrics" class="metrics-grid"></div>
+        <div class="grid-2">
+          <div class="subcard">
+            <h3>2D Discriminant Projection (LD1 vs LD2)</h3>
+            <canvas id="ldaPlot" width="520" height="340"></canvas>
+          </div>
+          <div class="subcard">
+            <h3>Top Variable Correlations (Pearson r)</h3>
+            <table id="corrTable">
+              <thead><tr><th>Variable A</th><th>Variable B</th><th>Pearson r</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <h3 style="margin-top: 1rem;">Feature Discriminant Importance</h3>
+            <table id="loadingTable">
+              <thead><tr><th>Feature</th><th>Separability Score</th></tr></thead>
+              <tbody></tbody>
+            </table>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Tab 3: Benchmarks -->
-    <section id="bench-tab" class="tab-panel">
+    <!-- Tab 3: Benchmarks & Architecture -->
+    <section id="tab-benchmark" class="tab-panel">
       <div class="card">
-        <div class="row-between">
-          <div>
-            <h2>Evaluation &amp; Architecture Summary</h2>
-            <p class="muted">
-              PyTorch + OpenCLIP (<code>ViT-B-32-quickgelu</code>) + scikit-learn LDA + Docker
-            </p>
-          </div>
-          <button id="bench-btn" class="btn btn-secondary">Load Benchmark Report</button>
-        </div>
-        <pre id="bench-json" class="json-box mt-16">{}</pre>
+        <h2>Evaluation &amp; Architecture Summary</h2>
+        <table>
+          <thead><tr><th>Dimension</th><th>Details</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Core Stack</strong></td><td>PyTorch, OpenCLIP (ViT-B-32), Scikit-Learn LDA, Gradio, Docker, GitHub Actions</td></tr>
+            <tr><td><strong>Benchmark Datasets</strong></td><td>Caltech-101 &amp; MVTec AD (10,000+ images)</td></tr>
+            <tr><td><strong>Pattern Analysis</strong></td><td>Linear Discriminant Analysis (LDA) for class separation &amp; variable relationships</td></tr>
+            <tr><td><strong>Deployment Target</strong></td><td>Docker Container, Hugging Face Spaces &amp; GitHub Pages</td></tr>
+          </tbody>
+        </table>
+
+        <h3 style="margin-top: 1.5rem;">MVTec AD Industrial Categories (15)</h3>
+        <div class="pill-wrap" id="mvtecPills"></div>
       </div>
     </section>
   </main>
 
-  <script src="app.js" defer></script>
+  <footer class="footer">
+    <div class="container">
+      Multimodal Vision-Language Fusion Classification Engine · Deployed via GitHub Pages
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
 </body>
 </html>

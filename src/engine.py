@@ -1,91 +1,192 @@
-import torch
+"""Multimodal Vision-Language Fusion Classification Engine."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable, Sequence
+
+import numpy as np
 import open_clip
+import torch
+import torch.nn.functional as F
 from PIL import Image
 
 
-def get_device() -> str:
-    """Select the best available compute device (CUDA, Apple MPS, or CPU)."""
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
+DEFAULT_TEMPLATES: tuple[str, ...] = (
+    "a photo of a {label}.",
+    "a clear image of {label}.",
+    "an inspection photo showing {label}.",
+)
 
 
-class VisionLanguageEngine:
-    """OpenCLIP-based vision-language feature extractor and zero-shot classifier."""
+@dataclass(frozen=True)
+class PredictionResult:
+    """Structured output for a single image classification."""
+
+    predicted_label: str
+    confidence: float
+    scores: dict[str, float]
+    image_embedding: np.ndarray
+
+
+class VisionLanguageFusionEngine:
+    """Fuses OpenCLIP image and text embeddings for zero-shot classification."""
 
     def __init__(
         self,
-        model_name: str = "ViT-B-32-quickgelu",
-        pretrained: str = "openai",
+        model_name: str = "ViT-B-32",
+        pretrained: str = "laion2b_s34b_b79k",
         device: str | None = None,
-    ):
-        self.device = device or get_device()
+        templates: Sequence[str] = DEFAULT_TEMPLATES,
+        fusion_alpha: float = 0.7,
+    ) -> None:
+        if not 0.0 <= fusion_alpha <= 1.0:
+            raise ValueError("fusion_alpha must be between 0.0 and 1.0.")
+
         self.model_name = model_name
         self.pretrained = pretrained
-        self.model, _, self.preprocess = open_clip.create_model_and_transforms(
-            model_name, pretrained=pretrained, device=self.device
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.templates = tuple(templates) if templates else ("{label}",)
+        self.fusion_alpha = fusion_alpha
+
+        self._model = None
+        self._preprocess = None
+        self._tokenizer = None
+
+    def load_model(self) -> None:
+        """Lazily load the OpenCLIP model, preprocessor, and tokenizer."""
+        if self._model is not None:
+            return
+
+        model, _, preprocess = open_clip.create_model_and_transforms(
+            self.model_name,
+            pretrained=self.pretrained,
+            device=self.device,
         )
-        self.model.eval()
-        self.tokenizer = open_clip.get_tokenizer(model_name)
+        model.eval()
+        self._model = model
+        self._preprocess = preprocess
+        self._tokenizer = open_clip.get_tokenizer(self.model_name)
 
-    def extract_image_features(self, image: Image.Image) -> torch.Tensor:
-        """Extract L2-normalized CLIP visual embedding for a single PIL image."""
+    @property
+    def is_loaded(self) -> bool:
+        return self._model is not None
+
+    @torch.inference_mode()
+    def encode_image(self, image: Image.Image) -> torch.Tensor:
+        """Encode a PIL image into an L2-normalized embedding tensor of shape (1, D)."""
+        self.load_model()
         rgb_image = image.convert("RGB")
-        tensor_img = self.preprocess(rgb_image).unsqueeze(0).to(self.device)
-        with torch.no_grad():
-            features = self.model.encode_image(tensor_img)
-            features = features / features.norm(dim=-1, keepdim=True)
-        return features
+        tensor = self._preprocess(rgb_image).unsqueeze(0).to(self.device)
+        features = self._model.encode_image(tensor)
+        return F.normalize(features, dim=-1)
 
-    def extract_batch_image_features(self, images: list[Image.Image]) -> torch.Tensor:
-        """Extract L2-normalized CLIP visual embeddings for a batch of PIL images."""
+    @torch.inference_mode()
+    def encode_images(self, images: Sequence[Image.Image], batch_size: int = 32) -> torch.Tensor:
+        """Encode a batch of PIL images into L2-normalized embeddings of shape (N, D)."""
+        self.load_model()
         if not images:
-            return torch.empty((0, 0), device=self.device)
-        tensors = torch.stack([self.preprocess(img.convert("RGB")) for img in images]).to(self.device)
-        with torch.no_grad():
-            features = self.model.encode_image(tensors)
-            features = features / features.norm(dim=-1, keepdim=True)
-        return features
+            raise ValueError("images must not be empty.")
 
-    def encode_texts(self, prompts: list[str]) -> torch.Tensor:
-        """Encode and L2-normalize a list of text prompts."""
-        text_tokens = self.tokenizer(prompts).to(self.device)
-        with torch.no_grad():
-            text_features = self.model.encode_text(text_tokens)
-            text_features = text_features / text_features.norm(dim=-1, keepdim=True)
-        return text_features
+        all_features: list[torch.Tensor] = []
+        for start in range(0, len(images), batch_size):
+            batch = images[start : start + batch_size]
+            tensors = torch.stack([self._preprocess(img.convert("RGB")) for img in batch]).to(self.device)
+            feats = self._model.encode_image(tensors)
+            all_features.append(F.normalize(feats, dim=-1))
+        return torch.cat(all_features, dim=0)
+
+    @torch.inference_mode()
+    def encode_text_prompts(
+        self,
+        labels: Sequence[str],
+        templates: Sequence[str] | None = None,
+    ) -> torch.Tensor:
+        """Encode class labels with prompt ensembling into L2-normalized embeddings of shape (C, D)."""
+        self.load_model()
+        cleaned_labels = [lbl.strip() for lbl in labels if lbl.strip()]
+        if not cleaned_labels:
+            raise ValueError("At least one non-empty label is required.")
+
+        active_templates = tuple(templates) if templates else self.templates
+        class_embeddings: list[torch.Tensor] = []
+
+        for label in cleaned_labels:
+            prompts = [tpl.format(label=label) for tpl in active_templates]
+            tokens = self._tokenizer(prompts).to(self.device)
+            text_feats = self._model.encode_text(tokens)
+            text_feats = F.normalize(text_feats, dim=-1)
+            mean_feat = F.normalize(text_feats.mean(dim=0, keepdim=True), dim=-1)
+            class_embeddings.append(mean_feat)
+
+        return torch.cat(class_embeddings, dim=0)
 
     @staticmethod
-    def format_prompts(
-        class_names: list[str], prompt_template: str = "a photo of a {label}"
-    ) -> list[str]:
-        """Format class names using a template supporting `{label}` or `{}`."""
-        prompts = []
-        for name in class_names:
-            if "{label}" in prompt_template:
-                prompts.append(prompt_template.format(label=name))
-            elif "{}" in prompt_template:
-                prompts.append(prompt_template.format(name))
-            else:
-                prompts.append(f"{prompt_template.strip()} {name}".strip())
-        return prompts
+    def fuse_logits(
+        clip_logits: torch.Tensor,
+        lda_logits: torch.Tensor | None = None,
+        alpha: float = 0.7,
+    ) -> torch.Tensor:
+        """Fuse zero-shot CLIP logits with optional LDA discriminant logits."""
+        if lda_logits is None:
+            return clip_logits
+        if clip_logits.shape != lda_logits.shape:
+            raise ValueError(
+                f"Shape mismatch between clip_logits {tuple(clip_logits.shape)} "
+                f"and lda_logits {tuple(lda_logits.shape)}."
+            )
+        return alpha * clip_logits + (1.0 - alpha) * lda_logits
 
-    def zero_shot_classify(
+    @torch.inference_mode()
+    def classify(
         self,
         image: Image.Image,
-        class_names: list[str],
-        prompt_template: str = "a photo of a {label}",
-    ) -> tuple[str, dict[str, float]]:
-        """Run zero-shot vision-language classification and return top class and probabilities."""
-        prompts = self.format_prompts(class_names, prompt_template)
-        image_features = self.extract_image_features(image)
-        text_features = self.encode_texts(prompts)
+        candidate_labels: Sequence[str],
+        templates: Sequence[str] | None = None,
+        temperature: float = 100.0,
+        lda_logits: np.ndarray | torch.Tensor | None = None,
+    ) -> PredictionResult:
+        """Classify an image against candidate text labels with optional LDA fusion."""
+        cleaned_labels = [lbl.strip() for lbl in candidate_labels if lbl.strip()]
+        if not cleaned_labels:
+            raise ValueError("candidate_labels must contain at least one non-empty label.")
 
-        with torch.no_grad():
-            similarity = (100.0 * image_features @ text_features.T).softmax(dim=-1)[0]
+        image_emb = self.encode_image(image)
+        text_emb = self.encode_text_prompts(cleaned_labels, templates=templates)
+        clip_logits = temperature * (image_emb @ text_emb.T)
 
-        scores = {c: float(prob) for c, prob in zip(class_names, similarity.tolist())}
-        top_prediction = class_names[int(similarity.argmax().item())]
-        return top_prediction, scores
+        lda_tensor: torch.Tensor | None = None
+        if lda_logits is not None:
+            lda_tensor = torch.as_tensor(lda_logits, dtype=clip_logits.dtype, device=clip_logits.device)
+            if lda_tensor.ndim == 1:
+                lda_tensor = lda_tensor.unsqueeze(0)
+
+        fused = self.fuse_logits(clip_logits, lda_tensor, alpha=self.fusion_alpha)
+        probs = F.softmax(fused, dim=-1).squeeze(0).detach().cpu().numpy()
+
+        scored_pairs = sorted(
+            zip(cleaned_labels, probs.tolist()),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+        scores = {label: float(prob) for label, prob in scored_pairs}
+        best_label, best_conf = scored_pairs[0]
+
+        return PredictionResult(
+            predicted_label=best_label,
+            confidence=float(best_conf),
+            scores=scores,
+            image_embedding=image_emb.squeeze(0).detach().cpu().numpy(),
+        )
+
+
+def parse_label_string(raw_labels: str) -> list[str]:
+    """Parse comma- or newline-separated labels into a deduplicated list."""
+    seen: set[str] = set()
+    parsed: list[str] = []
+    for chunk in raw_labels.replace("\n", ",").split(","):
+        item = chunk.strip()
+        if item and item not in seen:
+            seen.add(item)
+            parsed.append(item)
+    return parsed

@@ -10,40 +10,84 @@ pinned: false
 
 # Multimodal Vision-Language Fusion Classification Engine
 
-Vision-language fusion classification framework built with **PyTorch**, **OpenCLIP**, **Linear Discriminant Analysis (LDA)**, **Gradio**, and **Docker**.
+Vision-language fusion classification framework evaluated on **Caltech-101** and **MVTec** datasets, with an interactive **Gradio / Hugging Face Spaces** demo, a static **GitHub Pages** webapp, and **Docker + CI/CD** pipelines.
 
-## Features
-- **Zero-Shot & LDA Classification (`src/engine.py`, `app.py`)**: Classifies images against arbitrary text prompts using OpenCLIP (`ViT-B-32-quickgelu`) and optionally applies a trained LDA pattern classifier.
-- **LDA Pattern Analysis (`src/analytics.py`)**: Fits Linear Discriminant Analysis on visual embeddings or user-uploaded CSV feature tables to classify patterns, compute explained variance ratios, quantify variable relationships, and render 2D LDA projections.
-- **Benchmarking (`src/benchmark.py`)**: Evaluates zero-shot Top-1 accuracy and LDA separability on **Caltech-101** and **MVTec AD** (10,000+ images across both benchmarks).
-- **Training Stack (`src/train.py`)**: Trains a PyTorch linear-probe classification head and fits an `LDAPatternClassifier` on OpenCLIP embeddings.
-- **Containerized & CI/CD Ready (`Dockerfile`, `.github/workflows/deploy.yml`)**: Runs tests, builds the Docker image, and deploys to Hugging Face Spaces on `main`.
+## System Workflow
 
-## Usage
+`Image + Prompt` → `OpenCLIP + LDA Engine` → `Class + HF Demo`
 
-### Run the Gradio Demo
-```bash
+- **Core Stack:** PyTorch, OpenCLIP (`ViT-B-32`), Scikit-Learn (LDA), Gradio, Docker, GitHub Actions
+- **Benchmark Datasets:** Caltech-101 & MVTec AD (10,000+ images)
+- **Pattern Analysis:** Linear Discriminant Analysis (LDA) for pattern classification and variable relationship analysis
+- **Deployment Targets:** Docker Container, Hugging Face Spaces (`app.py`), and GitHub Pages (`docs/`)
+
+## Project Structure
+
+```text
+├── app.py                      # Interactive Gradio demo (classification, LDA, benchmark, training)
+├── docs/                       # Static webapp for GitHub Pages deployment
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── Dockerfile                  # Reproducible container for inference & training
+├── requirements.txt            # Python dependencies
+├── pytest.ini                  # Test configuration
+├── .github/workflows/
+│   ├── ci.yml                  # Automated pytest and Docker build verification
+│   └── pages.yml               # Automated GitHub Pages deployment from docs/
+├── src/
+│   ├── engine.py               # OpenCLIP vision-language fusion classifier
+│   ├── analytics.py            # Linear Discriminant Analysis (LDA) & variable relationships
+│   ├── benchmark.py            # Caltech-101, Hugging Face & MVTec evaluation pipeline
+│   └── train.py                # OpenCLIP + LDA calibration and checkpointing
+└── tests/
+    └── test_pipeline.py        # Unit and integration tests
+```
+
+## Quickstart
+
+### 1. Local Gradio Webapp
+
+```powershell
+pip install -r requirements.txt
 python app.py
 ```
 
-### Run Benchmarks (Caltech-101 & MVTec AD)
-```bash
-python -m src.benchmark --dataset all
-# Or with a local MVTec AD directory:
-python -m src.benchmark --dataset all --mvtec-dir /path/to/mvtec_anomaly_detection
+Open `http://127.0.0.1:7860` in your browser to test:
+1. **Zero-Shot & Fusion Classification** (with optional trained LDA checkpoint fusion)
+2. **LDA Pattern & Relationship Analysis** (CSV upload or synthetic industrial data)
+3. **Caltech-101 Benchmark** (multi-class zero-shot evaluation)
+4. **Train / Calibrate LDA Fusion** (fit & save `artifacts/lda_fusion.pkl`)
+
+### 2. GitHub Pages Webapp (`docs/`)
+
+Push to `main` and enable **Settings → Pages → Source: GitHub Actions** in your GitHub repository. [pages.yml](.github/workflows/pages.yml) automatically deploys `docs/` as an interactive browser demo.
+
+### 3. Training & Benchmarking CLI
+
+```powershell
+# Auto-download Caltech-101 via torchvision and fit OpenCLIP + LDA:
+python -m src.train --dataset caltech101 --max-images 200 --output artifacts\lda_fusion.pkl
+
+# Auto-download a Hugging Face image classification dataset:
+python -m src.train --dataset hf --hf-repo uoft-cs/cifar10 --max-images 200 --output artifacts\lda_fusion.pkl
+
+# Run zero-shot benchmark on Caltech-101 (evenly sampled across classes):
+python -m src.benchmark --dataset caltech101 --max-images 200
+
+# Quick offline smoke test using built-in synthetic images:
+python -m src.train --synthetic --output artifacts\lda_fusion.pkl
 ```
 
-### Train Linear Probe + LDA Head
-```bash
-python -m src.train --dataset caltech101 --max-samples 1000 --epochs 15
-```
+### 4. Docker
 
-### Docker
-```bash
+```powershell
 docker build -t vision-language-fusion .
-# Inference server (Hugging Face Spaces / Render)
 docker run -p 7860:7860 vision-language-fusion
-# Training / Benchmarking inside the same container
-docker run --rm vision-language-fusion python -m src.train --max-samples 500
-docker run --rm vision-language-fusion python -m src.benchmark --dataset caltech101 --max-samples 500
+```
+
+### 5. Run Tests
+
+```powershell
+pytest
 ```

@@ -1,34 +1,25 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=7860 \
+    GRADIO_SERVER_NAME=0.0.0.0
 
 WORKDIR /app
 
-ENV DEBIAN_FRONTEND=noninteractive
-ENV PYTHONUNBUFFERED=1
-
-# Memory management flags for PyTorch on low-resource environments
-ENV OMP_NUM_THREADS=1
-ENV MKL_NUM_THREADS=1
-ENV OPENBLAS_NUM_THREADS=1
-ENV VECLIB_MAXIMUM_THREADS=1
-ENV NUMEXPR_NUM_THREADS=1
-
-RUN apt-get update && apt-get install -y \
-    git \
-    ffmpeg \
-    libsm6 \
-    libxext6 \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY src/ src/
+COPY app.py .
+COPY pytest.ini .
 
-# Default to 7860 for Hugging Face Spaces; Render overrides via PORT
-ENV PORT=7860
-EXPOSE $PORT
+EXPOSE 7860
 
-# Default entrypoint runs the Gradio inference demo; override CMD for training or benchmarking:
-#   docker run --rm <image> python -m src.train --dataset caltech101
-#   docker run --rm <image> python -m src.benchmark --dataset all
 CMD ["python", "app.py"]

@@ -1,10 +1,10 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-torch
-torchvision
-open_clip_torch
-scikit-learn
-pandas
-matplotlib
-seaborn
-gradio
-datasets
+torch>=2.2.0
+torchvision>=0.17.0
+open_clip_torch>=2.24.0
+scikit-learn>=1.4.0
+numpy>=1.26.0
+pandas>=2.2.0
+matplotlib>=3.8.0
+pillow>=10.0.0
+gradio>=4.44.0
+pytest>=8.0.0
