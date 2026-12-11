@@ -24,8 +24,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Expose dynamic port provided by Render
-ENV PORT=10000
+# Default to 7860 for Hugging Face Spaces; Render overrides via PORT
+ENV PORT=7860
 EXPOSE $PORT
 
+# Default entrypoint runs the Gradio inference demo; override CMD for training or benchmarking:
+#   docker run --rm <image> python -m src.train --dataset caltech101
+#   docker run --rm <image> python -m src.benchmark --dataset all
 CMD ["python", "app.py"]

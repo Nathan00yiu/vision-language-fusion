@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multimodal Vision-Language Fusion Engine</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">VL</div>
+      <div>
+        <h1>Multimodal Vision-Language Fusion Engine</h1>
+        <p class="subtitle">OpenCLIP Zero-Shot Classification + LDA Pattern Analysis</p>
+      </div>
+    </div>
+
+    <div class="backend-controls">
+      <label for="backend-url" class="sr-only">Backend URL</label>
+      <input
+        id="backend-url"
+        type="url"
+        value="http://localhost:7860"
+        placeholder="http://localhost:7860 or https://user-space.hf.space"
+      />
+      <button id="connect-btn" class="btn btn-secondary">Connect</button>
+      <span id="status-badge" class="badge badge-offline">Not Connected</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="classify-tab" role="tab" aria-selected="true">
+        Zero-Shot &amp; LDA Classification
+      </button>
+      <button class="tab" data-tab="lda-tab" role="tab" aria-selected="false">
+        LDA Pattern Analysis
+      </button>
+      <button class="tab" data-tab="bench-tab" role="tab" aria-selected="false">
+        Benchmarks &amp; Stack
+      </button>
+    </nav>
+
+    <!-- Tab 1: Classification -->
+    <section id="classify-tab" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Input</h2>
+
+          <div id="dropzone" class="dropzone">
+            <input id="image-input" type="file" accept="image/*" hidden />
+            <img id="image-preview" alt="Uploaded preview" hidden />
+            <div id="dropzone-placeholder">
+              <strong>Click or drop an image here</strong>
+              <span>PNG, JPG, WEBP</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="classes-input">Classes (Comma Separated)</label>
+            <input
+              id="classes-input"
+              type="text"
+              value="airplane, motorcycle, car, face, watch, defective product, normal product, background clutter"
+            />
+          </div>
+
+          <div class="field">
+            <label for="prompt-input">Prompt Template</label>
+            <input id="prompt-input" type="text" value="a photo of a {label}" />
+          </div>
+
+          <div class="field">
+            <label for="mode-select">Engine Mode</label>
+            <select id="mode-select">
+              <option value="OpenCLIP Zero-Shot">OpenCLIP Zero-Shot</option>
+              <option value="OpenCLIP + LDA">OpenCLIP + LDA</option>
+            </select>
+          </div>
+
+          <button id="classify-btn" class="btn btn-primary full-width">
+            Run Classification
+          </button>
+        </div>
+
+        <div class="card">
+          <h2>Output</h2>
+          <div class="prediction-box">
+            <span class="label-muted">Top Prediction</span>
+            <div id="top-prediction" class="prediction-value">—</div>
+          </div>
+
+          <h3>Confidence Scores</h3>
+          <div id="scores-container" class="scores-list">
+            <p class="muted">Upload an image and click Run Classification.</p>
+          </div>
+
+          <h3>Engine &amp; LDA Details</h3>
+          <pre id="lda-details" class="json-box">{}</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: LDA Pattern Analysis -->
+    <section id="lda-tab" class="tab-panel">
+      <div class="card">
+        <h2>Linear Discriminant Analysis (LDA) Pattern Analysis</h2>
+        <p class="muted">
+          Upload a CSV containing a <code>label</code> column and numeric feature columns,
+          or leave empty to run the built-in 3-class demonstration on the Python backend.
+        </p>
+
+        <div class="row-actions">
+          <input id="csv-input" type="file" accept=".csv" />
+          <button id="lda-btn" class="btn btn-primary">Run LDA Pattern Analysis</button>
+        </div>
+
+        <div class="grid-2 mt-16">
+          <div class="plot-box">
+            <h3>LDA Projection</h3>
+            <img id="lda-plot" alt="LDA Projection Plot" hidden />
+            <p id="lda-plot-placeholder" class="muted">Plot will appear here after running.</p>
+          </div>
+          <div>
+            <h3>Pattern Classification &amp; Variable Relationships</h3>
+            <pre id="lda-summary" class="json-box">{}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Benchmarks -->
+    <section id="bench-tab" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <h2>Evaluation &amp; Architecture Summary</h2>
+            <p class="muted">
+              PyTorch + OpenCLIP (<code>ViT-B-32-quickgelu</code>) + scikit-learn LDA + Docker
+            </p>
+          </div>
+          <button id="bench-btn" class="btn btn-secondary">Load Benchmark Report</button>
+        </div>
+        <pre id="bench-json" class="json-box mt-16">{}</pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
