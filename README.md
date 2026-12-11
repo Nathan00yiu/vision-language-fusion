@@ -12,6 +12,8 @@ pinned: false
 
 Vision-language fusion classification framework evaluated on **Caltech-101** and **MVTec** datasets, with an interactive **Gradio / Hugging Face Spaces** demo, a static **GitHub Pages** webapp, and **Docker + CI/CD** pipelines.
 
+- **Live GitHub Pages Demo:** https://nathan00yiu.github.io/vision-language-fusion/
+
 ## System Workflow
 
 `Image + Prompt` → `OpenCLIP + LDA Engine` → `Class + HF Demo`
